@@ -151,6 +151,14 @@ ul.plain li::before{content:'✓';position:absolute;left:4px;color:var(--green);
 .pack .d{font-weight:700;margin-bottom:4px;}
 .pack-p{padding:4px 0;}
 label.chip{display:inline-block;}
+.sizes{text-align:right;}
+.sz{white-space:nowrap;}
+.sz .price{font-size:16px;margin-left:4px;}
+.grp{border-top:1px solid var(--cream-dark);padding:10px 0 4px;}
+.grp:first-child{border-top:none;}
+.grp.mine>b{color:var(--green-dark);}
+.sline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0 6px 12px;}
+.sline .price{font-size:16px;margin-left:6px;}
 </style>
 </head>
 <body>
@@ -330,10 +338,13 @@ function producersPublicHTML(){
   return list.map(p=>'<div class="card prod"><div class="prod-h"><div><h2>'+esc(p.name)+'</h2>'+(p.town?'<div class="muted small">'+esc(p.town)+'</div>':'')+'</div>'+statusPill(p)+'</div>'
     +(p.about?'<p class="muted" style="margin-top:6px;">'+esc(p.about)+'</p>':'')
     +(p.run_status!=='running'?progressBar(p):'')
-    +'<div class="items">'+(p.products||[]).map(x=>'<div class="item"><div><b>'+esc(x.name)+'</b>'+(x.unit?' <span class="muted">· '+esc(x.unit)+'</span>':'')+(x.about?'<div class="muted small">'+esc(x.about)+'</div>':'')+(+x.byo_discount>0?'<div class="muted small">'+off(x.byo_discount)+' off with your own container</div>':'')+'</div><div class="price">'+priceHTML(p,x)+'</div></div>').join('')+'</div>'
+    +'<div class="items">'+groups(p.products).map(g=>'<div class="item"><div style="min-width:0;"><b>'+esc(g.name)+'</b>'+(g.about?'<div class="muted small">'+esc(g.about)+'</div>':'')+'</div><div class="sizes">'+g.items.map(x=>'<div class="sz">'+(x.unit?'<span class="muted">'+esc(x.unit)+'</span> ':'')+'<span class="price">'+priceHTML(p,x)+'</span></div>').join('')+'</div></div>').join('')+'</div>'
+    +(groups(p.products).some(g=>g.items.some(x=>+x.byo_discount>0))?'<div class="muted small" style="margin-top:4px;">'+off(Math.max(...(p.products||[]).map(x=>+x.byo_discount||0)))+' off when you bring your own container</div>':'')
     +(p.pickup_days&&p.pickup_days.length&&p.pickup_days.length<days().length?'<div class="muted small" style="margin-top:6px;">At '+esc(dayList(p.pickup_days))+' pickups</div>':'')
     +tierLine(p)+'</div>').join('');
 }
+// items with the same name (say "Fettuccine" in 1 lb and 2 lbs) show as one row with a line per size
+function groups(list){const out=[],by={};(list||[]).forEach(x=>{const k=x.name;if(!by[k]){by[k]={name:x.name,about:x.about,items:[]};out.push(by[k]);}by[k].items.push(x);if(!by[k].about&&x.about)by[k].about=x.about;});return out;}
 function priceHTML(p,x){const t=+p.tier_off_now||0;return t>0?'<s class="muted small">'+money(x.price)+'</s> '+money(Math.max(0,x.price-t)):money(x.price);}
 function renderLanding(){
   if(S.noDb){$('app').innerHTML='<div class="card center"><div class="hero-ico">🧺</div><h2>Almost ready</h2><p class="muted">The Community Share opens soon. Check back in a day or two.</p></div>';return;}
@@ -506,15 +517,17 @@ function producersMineHTML(){
       +(p.about?'<p class="muted" style="margin-top:6px;">'+esc(p.about)+'</p>':'')
       +(p.run_status!=='running'?progressBar(p):'');
     if(!here)h+='<div class="msg info">'+esc(p.name)+' comes to '+esc(dayList(p.pickup_days))+' pickups, not '+esc(m.pickup_day)+'s.</div>';
-    h+='<div class="items">'+(p.products||[]).map(x=>{
-      const s=subFor(x.id),editing=S.edit===x.id;
-      let r='<div class="item'+(s?' mine':'')+'"><div style="min-width:0;"><b>'+esc(x.name)+'</b>'+(x.unit?' <span class="muted">· '+esc(x.unit)+'</span>':'')
-        +(x.about?'<div class="muted small">'+esc(x.about)+'</div>':'')
-        +(s&&!editing?'<div class="small mine-line">✓ '+(s.qty>1?s.qty+'× ':'')+fq(s).label.toLowerCase()+(s.byo?' · your container':'')+' · '+money(each(p,x,s.byo)*s.qty)+' each pickup</div>':'')
-        +'</div><div class="price">'+priceHTML(p,x)
-        +(!editing&&here?'<div><button class="btn sm '+(s?'soft':'primary')+'" onclick="editSub(\''+x.id+'\')">'+(s?'Change':'Add')+'</button></div>':'')+'</div></div>';
-      if(editing)r+=subEditorHTML(p,x,s);
-      return r;
+    h+='<div class="items">'+groups(p.products).map(g=>{
+      const mine=g.items.some(x=>subFor(x.id));
+      let r='<div class="grp'+(mine?' mine':'')+'"><b>'+esc(g.name)+'</b>'+(g.about?'<div class="muted small">'+esc(g.about)+'</div>':'');
+      g.items.forEach(x=>{
+        const s=subFor(x.id),editing=S.edit===x.id;
+        r+='<div class="sline"><div style="min-width:0;"><span>'+esc(x.unit||'Each')+'</span> <span class="price">'+priceHTML(p,x)+'</span>'
+          +(s&&!editing?'<div class="small mine-line">✓ '+(s.qty>1?s.qty+'× ':'')+fq(s).label.toLowerCase()+(s.byo?' · your container':'')+' · '+money(each(p,x,s.byo)*s.qty)+' each pickup</div>':'')
+          +'</div>'+(!editing&&here?'<button class="btn sm '+(s?'soft':'primary')+'" onclick="editSub(\''+x.id+'\')">'+(s?'Change':'Add')+'</button>':'')+'</div>';
+        if(editing)r+=subEditorHTML(p,x,s);
+      });
+      return r+'</div>';
     }).join('')+'</div>'+tierLine(p)+'</div>';
     return h;
   }).join('')+'</div>';
@@ -548,6 +561,10 @@ async function saveSub(pid){
     S.edit=null;await Promise.all([loadMine(),loadCfg()]);toast(s?'Saved':'Added to your share');renderMine(true);
   }catch(e){toast(e.message,true);}
 }
+async function removeOld(sid){
+  try{await api('cs_subs?id=eq.'+sid,{method:'DELETE'});await Promise.all([loadMine(),loadCfg()]);toast('Removed');renderMine(true);}
+  catch(e){toast(e.message,true);}
+}
 async function removeSub(pid){
   const s=subFor(pid);if(!s)return;
   try{await api('cs_subs?id=eq.'+s.id,{method:'DELETE'});S.edit=null;await Promise.all([loadMine(),loadCfg()]);toast('Removed');renderMine(true);}
@@ -560,6 +577,9 @@ function renderMine(keepScroll){
   const y=window.scrollY;
   let h='';
   if(m.status!=='in')h+='<div class="card"><h2>'+(m.status==='paused'?'Your share is paused':'You’ve left the share')+'</h2><p class="muted">Nothing is made or charged for you'+(m.status==='paused'?' until you start again':'')+'. Your balance stays put.</p><div class="btns"><button class="btn primary" onclick="setStatus(\'in\')">'+(m.status==='paused'?'Start again':'Rejoin')+'</button></div></div>';
+  const gone=S.subs.filter(s=>!productById(s.product_id));
+  if(gone.length)h+='<div class="card"><h2>Pick your cut</h2><p class="muted">'+(gone.length===1?'Something you signed up for isn’t':gone.length+' things you signed up for aren’t')+' offered anymore. We now have more to choose from. Add what you’d like below, then remove the old one.</p>'
+    +gone.map(s=>'<div class="sline"><span class="muted">Old item'+(s.qty>1?' ×'+s.qty:'')+', '+fq(s).label.toLowerCase()+'</span><button class="btn sm danger" onclick="removeOld(\''+s.id+'\')">Remove</button></div>').join('')+'</div>';
   h+=balanceHTML()+pickupsHTML()+producersMineHTML();
   h+='<div class="card"><h2>Your details</h2><div class="kv"><div><span>Name</span><b>'+esc(m.name)+'</b></div><div><span>Pickup day</span><b>'+esc(m.pickup_day)+'s</b></div>'
     +(m.phone?'<div><span>Phone</span><b>'+esc(m.phone)+'</b></div>':'')+(m.town?'<div><span>Town</span><b>'+esc(m.town)+'</b></div>':'')+'</div>'
