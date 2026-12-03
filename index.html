@@ -205,7 +205,9 @@ function producers(){return cfg().producers||[];}
 function productById(id){for(const p of producers())for(const x of (p.products||[]))if(x.id===id)return {p,x};return null;}
 function fq(s){return FREQ[(s&&s.frequency)||'weekly']||FREQ.weekly;}
 function isDue(s,week){const k=fq(s).k;if(k===1||!s.anchor_week)return true;const d=Math.round((parseISO(week)-parseISO(s.anchor_week))/864e5/7);return d>=0&&d%k===0;}
-function each(p,x,byo){return r2(Math.max(0,+x.price-(byo?+x.byo_discount||0:0)-(+p.tier_off_now||0)));}
+// the price drop is per pound for items with a weight ("2 lbs" gets it twice), per item otherwise
+function dropFor(p,x){return r2((+p.tier_off_now||0)*(+x.lbs||1));}
+function each(p,x,byo){return r2(Math.max(0,+x.price-(byo?+x.byo_discount||0:0)-dropFor(p,x)));}
 function serves(p,day){return !p.pickup_days||!p.pickup_days.length||p.pickup_days.includes(day);}
 function balance(){return r2(S.ledger.reduce((a,l)=>a+(+l.amount||0),0));}
 
@@ -329,6 +331,13 @@ function statusPill(p){
   return '<span class="pill gather">Gathering sign-ups</span>';
 }
 function tierLine(p){
+  const perLb=(p.products||[]).some(x=>+x.lbs>0),unit=perLb?' a pound':' an item';
+  if(+p.tier_every_hh>0&&+p.tier_off>0){
+    const hh=+p.households||0,start=+p.tier_start_hh||0,ev=+p.tier_every_hh,next=hh<start?start+ev:start+(Math.floor((hh-start)/ev)+1)*ev;
+    const maxed=+p.tier_max>0&&+p.tier_off_now>=+p.tier_max;
+    return '<div class="muted small" style="margin-top:6px;">💚 The more neighbors join, the lower the price: '+(start?'once we pass '+start.toLocaleString('en-US')+' households, every ':'every ')+ev+' more takes '+off(p.tier_off)+' off'+unit+(+p.tier_max>0?', up to '+off(p.tier_max)+unit:'')+'.'
+      +(+p.tier_off_now>0?' <b>Right now: '+off(p.tier_off_now)+' off'+unit+'.</b>':'')+(!maxed?' Next drop at '+next.toLocaleString('en-US')+' households.':'')+'</div>';
+  }
   if(!(+p.tier_every_pct>0&&+p.tier_off>0))return '';
   return '<div class="muted small" style="margin-top:6px;">💚 The more neighbors join, the lower the price: '+off(p.tier_off)+' off every item for each '+(+p.tier_every_pct)+'% past the goal'+(+p.tier_max>0?', up to '+off(p.tier_max):'')+'.'+(+p.tier_off_now>0?' <b>Right now: '+off(p.tier_off_now)+' off.</b>':'')+'</div>';
 }
@@ -345,7 +354,7 @@ function producersPublicHTML(){
 }
 // items with the same name (say "Fettuccine" in 1 lb and 2 lbs) show as one row with a line per size
 function groups(list){const out=[],by={};(list||[]).forEach(x=>{const k=x.name;if(!by[k]){by[k]={name:x.name,about:x.about,items:[]};out.push(by[k]);}by[k].items.push(x);if(!by[k].about&&x.about)by[k].about=x.about;});return out;}
-function priceHTML(p,x){const t=+p.tier_off_now||0;return t>0?'<s class="muted small">'+money(x.price)+'</s> '+money(Math.max(0,x.price-t)):money(x.price);}
+function priceHTML(p,x){const t=dropFor(p,x);return t>0?'<s class="muted small">'+money(x.price)+'</s> '+money(Math.max(0,x.price-t)):money(x.price);}
 function renderLanding(){
   if(S.noDb){$('app').innerHTML='<div class="card center"><div class="hero-ico">🧺</div><h2>Almost ready</h2><p class="muted">The Community Share opens soon. Check back in a day or two.</p></div>';return;}
   const c=cfg();
