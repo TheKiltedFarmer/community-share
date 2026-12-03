@@ -151,6 +151,14 @@ ul.plain li::before{content:'✓';position:absolute;left:4px;color:var(--green);
 .pack .d{font-weight:700;margin-bottom:4px;}
 .pack-p{padding:4px 0;}
 label.chip{display:inline-block;}
+.sizes{text-align:right;}
+.sz{white-space:nowrap;}
+.sz .price{font-size:16px;margin-left:4px;}
+.grp{border-top:1px solid var(--cream-dark);padding:10px 0 4px;}
+.grp:first-child{border-top:none;}
+.grp.mine>b{color:var(--green-dark);}
+.sline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0 6px 12px;}
+.sline .price{font-size:16px;margin-left:6px;}
 </style>
 </head>
 <body>
@@ -439,7 +447,7 @@ function renderHome(){
         +(pct>=100?'<div class="msg ok">You’ve reached your minimum. The kitchen will set your start date and let you know.</div>':'<p class="muted small" style="margin-top:8px;">Share the sign-up page with your customers: <a href="share.html">share.thekiltedfarmer.com</a></p>');
     }else{
       h+='<div class="kv"><div><span>Average week</span><b>'+money(m.weekly||0)+' from '+(+m.households||0)+' household'+(+m.households===1?'':'s')+'</b></div><div><span>Started</span><b>'+esc(p.started_on||'')+'</b></div>'
-        +(+m.tier_off_now>0?'<div><span>Price drop</span><b>'+money(m.tier_off_now)+' off each item right now</b></div>':'')+'</div>';
+        +(+m.tier_off_now>0?'<div><span>Price drop</span><b>'+money(m.tier_off_now)+' off a pound (or item) right now</b></div>':'')+'</div>';
     }
     h+='</div>';
     // pack lists
@@ -478,7 +486,7 @@ function renderHome(){
     +'<p class="muted small" style="margin-top:8px;">Price changes apply to pickups that haven’t locked yet.</p></div>';
   // settings
   h+='<div class="card"><h2>Minimum, days & price drops</h2>'+minCalcHTML(p)+daysPickHTML(p)
-    +'<label class="f">Price drop as more neighbors join (optional)</label><div class="muted small">Every <input id="tEvery" class="inp" style="width:70px;display:inline-block;padding:6px 8px;" type="number" min="0" step="5" value="'+(+p.tier_every_pct||0)+'">% past your minimum, take <input id="tOff" class="inp" style="width:80px;display:inline-block;padding:6px 8px;" type="number" min="0" step="0.05" value="'+(+p.tier_off||0)+'"> $ off each item, up to <input id="tMax" class="inp" style="width:80px;display:inline-block;padding:6px 8px;" type="number" min="0" step="0.25" value="'+(+p.tier_max||0)+'"> $. Leave at 0 for none.</div>'
+    +'<label class="f">Price drop as more neighbors join (optional)</label><div class="muted small">Once you have <input id="tStart" class="inp" style="width:80px;display:inline-block;padding:6px 8px;" type="number" min="0" step="10" value="'+(+p.tier_start_hh||0)+'"> households, every <input id="tEvery" class="inp" style="width:70px;display:inline-block;padding:6px 8px;" type="number" min="0" step="10" value="'+(+p.tier_every_hh||0)+'"> more takes <input id="tOff" class="inp" style="width:80px;display:inline-block;padding:6px 8px;" type="number" min="0" step="0.05" value="'+(+p.tier_off||0)+'"> $ off a pound (off each item if it isn’t sold by the pound), up to <input id="tMax" class="inp" style="width:80px;display:inline-block;padding:6px 8px;" type="number" min="0" step="0.25" value="'+(+p.tier_max||0)+'"> $. Leave at 0 for none.</div>'
     +'<div class="msg err" id="sMsg"></div><div class="btns"><button class="btn primary" onclick="saveSettings()">Save</button></div></div>';
   // details
   h+='<div class="card"><h2>Your details</h2><label class="f" for="dName">Business or farm name</label><input id="dName" class="inp" value="'+esc(p.name)+'">'
@@ -509,7 +517,7 @@ function saveSettings(){
   try{
     const min=num('aMin');if(!(min>0))throw new Error('Set your minimum.');
     patchPr({min_weekly:min,take_home:num('aTake')||null,cost_pct:($('aCost').value===''?null:num('aCost')),pickup_days:readDays(),
-      tier_every_pct:Math.max(0,num('tEvery')),tier_off:Math.max(0,num('tOff')),tier_max:Math.max(0,num('tMax'))},'Saved','sMsg');
+      tier_start_hh:Math.max(0,Math.round(num('tStart'))),tier_every_hh:Math.max(0,Math.round(num('tEvery'))),tier_every_pct:0,tier_off:Math.max(0,num('tOff')),tier_max:Math.max(0,num('tMax'))},'Saved','sMsg');
   }catch(e){msg.textContent=e.message;}
 }
 function saveDetails(){
