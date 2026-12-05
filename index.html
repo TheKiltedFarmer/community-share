@@ -207,7 +207,11 @@ function fq(s){return FREQ[(s&&s.frequency)||'weekly']||FREQ.weekly;}
 function isDue(s,week){const k=fq(s).k;if(k===1||!s.anchor_week)return true;const d=Math.round((parseISO(week)-parseISO(s.anchor_week))/864e5/7);return d>=0&&d%k===0;}
 // the price drop is per pound for items with a weight ("2 lbs" gets it twice), per item otherwise
 function dropFor(p,x){return r2((+p.tier_off_now||0)*(+x.lbs||1));}
-function each(p,x,byo){return r2(Math.max(0,+x.price-(byo?+x.byo_discount||0:0)-dropFor(p,x)));}
+// bulk rate: at least bulk_min_lbs pounds from one producer in a pickup makes every pound bulk_price_lb
+function bulkOn(p,lbs){return +p.bulk_price_lb>0&&lbs>0&&lbs>=(+p.bulk_min_lbs||0);}
+function each(p,x,byo,bulk){const base=bulk&&+x.lbs>0?+p.bulk_price_lb*+x.lbs:+x.price;return r2(Math.max(0,base-(byo?+x.byo_discount||0:0)-dropFor(p,x)));}
+function bulkLine(p){if(!(+p.bulk_price_lb>0))return '';const now=r2(+p.bulk_price_lb-(+p.tier_off_now||0));
+  return '<div class="muted small" style="margin-top:6px;">📦 Getting '+(+p.bulk_min_lbs||0)+' lbs or more in one pickup? Every pound is '+money(p.bulk_price_lb)+(now<+p.bulk_price_lb?' (<b>'+money(now)+'</b> with the discount right now)':'')+'. Mix any cuts and sizes.</div>';}
 function serves(p,day){return !p.pickup_days||!p.pickup_days.length||p.pickup_days.includes(day);}
 function balance(){return r2(S.ledger.reduce((a,l)=>a+(+l.amount||0),0));}
 
@@ -350,7 +354,7 @@ function producersPublicHTML(){
     +'<div class="items">'+groups(p.products).map(g=>'<div class="item"><div style="min-width:0;"><b>'+esc(g.name)+'</b>'+(g.about?'<div class="muted small">'+esc(g.about)+'</div>':'')+'</div><div class="sizes">'+g.items.map(x=>'<div class="sz">'+(x.unit?'<span class="muted">'+esc(x.unit)+'</span> ':'')+'<span class="price">'+priceHTML(p,x)+'</span></div>').join('')+'</div></div>').join('')+'</div>'
     +(groups(p.products).some(g=>g.items.some(x=>+x.byo_discount>0))?'<div class="muted small" style="margin-top:4px;">'+off(Math.max(...(p.products||[]).map(x=>+x.byo_discount||0)))+' off when you bring your own container</div>':'')
     +(p.pickup_days&&p.pickup_days.length&&p.pickup_days.length<days().length?'<div class="muted small" style="margin-top:6px;">At '+esc(dayList(p.pickup_days))+' pickups</div>':'')
-    +tierLine(p)+'</div>').join('');
+    +bulkLine(p)+tierLine(p)+'</div>').join('');
 }
 // items with the same name (say "Fettuccine" in 1 lb and 2 lbs) show as one row with a line per size
 function groups(list){const out=[],by={};(list||[]).forEach(x=>{const k=x.name;if(!by[k]){by[k]={name:x.name,about:x.about,items:[]};out.push(by[k]);}by[k].items.push(x);if(!by[k].about&&x.about)by[k].about=x.about;});return out;}
@@ -464,7 +468,9 @@ function upcoming(count){
         S.subs.forEach(s=>{const px=productById(s.product_id);if(!px)return;const {p,x}=px;
           if(p.run_status!=='running'||!serves(p,m.pickup_day)||!isDue(s,week))return;
           if(p.started_on&&parseISO(p.started_on)>cutoff)return;
-          lines.push({p,x,qty:s.qty,amount:r2(each(p,x,s.byo)*s.qty),byo:s.byo});});
+          lines.push({p,x,qty:s.qty,byo:s.byo});});
+        const lbs={};lines.forEach(l=>{lbs[l.p.id]=(lbs[l.p.id]||0)+l.qty*(+l.x.lbs||0);});
+        lines.forEach(l=>{l.amount=r2(each(l.p,l.x,l.byo,bulkOn(l.p,lbs[l.p.id]))*l.qty);});
         state=(m.skip_weeks||[]).includes(week)?'skipped':(t0>=cutoff?'lockpending':'open');
       }
       // a pickup past its cutoff with nothing for you (say a producer started after it) isn't worth showing
@@ -532,12 +538,12 @@ function producersMineHTML(){
       g.items.forEach(x=>{
         const s=subFor(x.id),editing=S.edit===x.id;
         r+='<div class="sline"><div style="min-width:0;"><span>'+esc(x.unit||'Each')+'</span> <span class="price">'+priceHTML(p,x)+'</span>'
-          +(s&&!editing?'<div class="small mine-line">✓ '+(s.qty>1?s.qty+'× ':'')+fq(s).label.toLowerCase()+(s.byo?' · your container':'')+' · '+money(each(p,x,s.byo)*s.qty)+' each pickup</div>':'')
+          +(s&&!editing?'<div class="small mine-line">✓ '+(s.qty>1?s.qty+'× ':'')+fq(s).label.toLowerCase()+(s.byo?' · your container':'')+' · '+money(each(p,x,s.byo,bulkOn(p,s.qty*(+x.lbs||0)))*s.qty)+' each pickup</div>':'')
           +'</div>'+(!editing&&here?'<button class="btn sm '+(s?'soft':'primary')+'" onclick="editSub(\''+x.id+'\')">'+(s?'Change':'Add')+'</button>':'')+'</div>';
         if(editing)r+=subEditorHTML(p,x,s);
       });
       return r+'</div>';
-    }).join('')+'</div>'+tierLine(p)+'</div>';
+    }).join('')+'</div>'+bulkLine(p)+tierLine(p)+'</div>';
     return h;
   }).join('')+'</div>';
 }
@@ -560,7 +566,7 @@ function subDraw(){
   const px=productById(S.edit);if(!px)return;const {p,x}=px,d=S.sd;
   const q=$('sdQty');if(q)q.textContent=d.qty;
   Object.keys(FREQ).forEach(k=>{const e=$('sdF'+k);if(e)e.classList.toggle('on',d.freq===k);});
-  const t=$('sdTotal');if(t)t.innerHTML='<span>'+(d.qty>1?d.qty+'× ':'')+esc(x.name)+' '+FREQ[d.freq].short+'</span><b>'+money(each(p,x,d.byo)*d.qty)+' each pickup</b>';
+  const t=$('sdTotal');if(t)t.innerHTML='<span>'+(d.qty>1?d.qty+'× ':'')+esc(x.name)+' '+FREQ[d.freq].short+'</span><b>'+money(each(p,x,d.byo,bulkOn(p,d.qty*(+x.lbs||0)))*d.qty)+' each pickup</b>';
 }
 async function saveSub(pid){
   const d=S.sd,s=subFor(pid),row={qty:d.qty,frequency:d.freq,byo:d.byo};
