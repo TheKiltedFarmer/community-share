@@ -487,6 +487,7 @@ function renderHome(){
   // settings
   h+='<div class="card"><h2>Minimum, days & price drops</h2>'+minCalcHTML(p)+daysPickHTML(p)
     +'<label class="f">Price drop as more neighbors join (optional)</label><div class="muted small">Once you have <input id="tStart" class="inp" style="width:80px;display:inline-block;padding:6px 8px;" type="number" min="0" step="10" value="'+(+p.tier_start_hh||0)+'"> households, every <input id="tEvery" class="inp" style="width:70px;display:inline-block;padding:6px 8px;" type="number" min="0" step="10" value="'+(+p.tier_every_hh||0)+'"> more takes <input id="tOff" class="inp" style="width:80px;display:inline-block;padding:6px 8px;" type="number" min="0" step="0.05" value="'+(+p.tier_off||0)+'"> $ off a pound (off each item if it isn’t sold by the pound), up to <input id="tMax" class="inp" style="width:80px;display:inline-block;padding:6px 8px;" type="number" min="0" step="0.25" value="'+(+p.tier_max||0)+'"> $. Leave at 0 for none.</div>'
+    +'<label class="f">Bulk rate (optional)</label><div class="muted small">When a household gets <input id="bOver" class="inp" style="width:70px;display:inline-block;padding:6px 8px;" type="number" min="0" step="1" value="'+(+p.bulk_min_lbs||0)+'"> lbs or more from you in one pickup, every pound is <input id="bPrice" class="inp" style="width:80px;display:inline-block;padding:6px 8px;" type="number" min="0" step="0.25" value="'+(+p.bulk_price_lb||0)+'"> $ (before the price drop above). Leave the price at 0 for none.</div>'
     +'<div class="msg err" id="sMsg"></div><div class="btns"><button class="btn primary" onclick="saveSettings()">Save</button></div></div>';
   // details
   h+='<div class="card"><h2>Your details</h2><label class="f" for="dName">Business or farm name</label><input id="dName" class="inp" value="'+esc(p.name)+'">'
@@ -517,7 +518,7 @@ function saveSettings(){
   try{
     const min=num('aMin');if(!(min>0))throw new Error('Set your minimum.');
     patchPr({min_weekly:min,take_home:num('aTake')||null,cost_pct:($('aCost').value===''?null:num('aCost')),pickup_days:readDays(),
-      tier_start_hh:Math.max(0,Math.round(num('tStart'))),tier_every_hh:Math.max(0,Math.round(num('tEvery'))),tier_every_pct:0,tier_off:Math.max(0,num('tOff')),tier_max:Math.max(0,num('tMax'))},'Saved','sMsg');
+      tier_start_hh:Math.max(0,Math.round(num('tStart'))),tier_every_hh:Math.max(0,Math.round(num('tEvery'))),tier_every_pct:0,tier_off:Math.max(0,num('tOff')),tier_max:Math.max(0,num('tMax')),bulk_min_lbs:Math.max(0,num('bOver')),bulk_price_lb:Math.max(0,num('bPrice'))},'Saved','sMsg');
   }catch(e){msg.textContent=e.message;}
 }
 function saveDetails(){
